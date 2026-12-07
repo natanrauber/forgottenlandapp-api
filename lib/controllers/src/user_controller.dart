@@ -60,12 +60,14 @@ class UserController {
       if (!r.success) return ApiResponse.notFound();
 
       print(JsonEncoder.withIndent(' ').convert(r.dataAsMap));
-      String comment = r.dataAsMap['character']['character']['comment'];
+      final dynamic comment = r.dataAsMap['character']['character']['comment'];
 
       List<dynamic> response = await databaseClient.from('account').select().eq('name', name);
       if (response.isEmpty) return ApiResponse.notFound();
       if (response.first['verified'] == true) return ApiResponse.accepted();
-      if (!comment.contains(response.first['code'])) return ApiResponse.notAcceptable();
+      // A character with no Tibia comment has nothing to verify against:
+      // that is a failed verification (406), not a server error (500).
+      if (comment is! String || !comment.contains(response.first['code'])) return ApiResponse.notAcceptable();
 
       await databaseClient.from('account').update(<String, Object>{
         'verified': true,
