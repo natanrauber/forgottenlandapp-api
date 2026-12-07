@@ -51,6 +51,7 @@ final Router _router = Router()
   ..get('/settings/<value>', _settingsCtrl.get)
   ..post('/user/signin', _userCtrl.signin)
   ..post('/user/signup', _userCtrl.signup)
+  ..post('/user/session/validate', _userCtrl.validateSession)
   ..post('/user/verify', _userCtrl.verify);
 
 Future<void> _loadEnv() async {
