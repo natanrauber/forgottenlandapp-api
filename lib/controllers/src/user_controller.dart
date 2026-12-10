@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
 import 'package:forgottenlandapp_adapters/adapters.dart';
 import 'package:forgottenlandapp_models/models.dart';
 import 'package:forgottenlandapp_utils/utils.dart';
@@ -43,12 +42,18 @@ class UserController {
 
   String generateRandomCode() {
     const String characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    Random random = Random();
+    Random random = Random.secure();
 
     return String.fromCharCodes(Iterable<int>.generate(
       20,
       (_) => characters.codeUnitAt(random.nextInt(characters.length)),
     ));
+  }
+
+  String generateSessionToken() {
+    final Random random = Random.secure();
+    final List<int> bytes = List<int>.generate(32, (_) => random.nextInt(256));
+    return base64UrlEncode(bytes);
   }
 
   Future<Response> verify(Request request) async {
@@ -91,7 +96,7 @@ class UserController {
       if (account['secret'] != secret) return ApiResponse.notAcceptable();
 
       User user = User.fromJson(account);
-      user.token = sha256.convert(utf8.encode(name + DT.tibia.today())).toString();
+      user.token = generateSessionToken();
 
       await databaseClient.from('session').upsert(<String, Object>{
         'name': user.name!,
@@ -100,6 +105,31 @@ class UserController {
       }).match(<String, Object>{'name': name});
 
       return ApiResponse.success(data: user.toJson());
+    } catch (e) {
+      return ApiResponse.error(e);
+    }
+  }
+
+  Future<Response> validateSession(Request request) async {
+    try {
+      dynamic requestData = jsonDecode(await request.readAsString());
+      dynamic name = requestData['name'];
+      dynamic token = requestData['token'];
+      if (name == null || token == null) return ApiResponse.notAcceptable();
+
+      // A session is valid only when the presented token matches the opaque
+      // token stored server-side for this user, issued today. Tokens are
+      // random and unguessable, so they cannot be forged like the old
+      // sha256(name + date) token.
+      List<dynamic> response = await databaseClient
+          .from('session')
+          .select()
+          .eq('name', name)
+          .eq('token', token)
+          .eq('date', DT.tibia.today());
+      if (response.isEmpty) return ApiResponse.notAcceptable();
+
+      return ApiResponse.success();
     } catch (e) {
       return ApiResponse.error(e);
     }
