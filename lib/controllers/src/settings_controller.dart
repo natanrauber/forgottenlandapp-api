@@ -10,7 +10,7 @@ class SettingsController {
   final IDatabaseClient databaseClient;
 
   Future<Response> get(Request request, String value) async {
-    if (value.contains('features')) return _getFeatures();
+    if (value == 'features') return _getFeatures();
     return ApiResponse.notFound();
   }
 
