@@ -12,6 +12,8 @@ import 'package:shelf_router/shelf_router.dart';
 final List<EnvVar> _required = <EnvVar>[
   EnvVar.databaseKey,
   EnvVar.databaseUrl,
+  EnvVar.twitchClientId,
+  EnvVar.twitchClientSecret,
   EnvVar.pathTibiaDataApi,
   EnvVar.pathTibiaDataApiSelfHosted,
 ];
@@ -20,7 +22,7 @@ late final IDatabaseClient _databaseClient;
 final IHttpClient _httpClient = MyDioClient();
 
 final IBazaarController _bazaarCtrl = BazaarController(_databaseClient);
-final ILiveStreamsController _liveStreamsCtrl = LiveStreamsController(_databaseClient, _httpClient);
+final ILiveStreamsController _liveStreamsCtrl = LiveStreamsController(_env, _databaseClient, _httpClient);
 final IOnlineController _onlineCtrl = OnlineController(_databaseClient);
 final SettingsController _settingsCtrl = SettingsController(_databaseClient);
 final UserController _userCtrl = UserController(_env, _databaseClient, _httpClient);
