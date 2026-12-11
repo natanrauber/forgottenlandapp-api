@@ -164,6 +164,28 @@ class HighscoresController {
     return record;
   }
 
+  Future<Response> events(Request request, String world, String type, String page) async {
+    int pageAux = int.tryParse(page) ?? 1;
+
+    try {
+      // `dynamic`: the postgrest builder type is not importable here without
+      // adding a direct postgrest dependency (the DB client abstraction lives
+      // in adapters); `dynamic` matches the existing `dynamic response` style
+      // in this file, and `avoid_dynamic_calls` is disabled in analysis_options.
+      dynamic query = databaseClient.from('character-events').select();
+      if (world != 'all') query = query.eq('world', world);
+      if (type != 'all') query = query.eq('type', type);
+      final List<dynamic> rows = await query
+          .order('date', ascending: false)
+          .order('id', ascending: false)
+          .range((pageAux - 1) * 50, pageAux * 50 - 1);
+      if (rows.isEmpty) return ApiResponse.noContent();
+      return ApiResponse.success(data: rows);
+    } catch (e) {
+      return handleError(e);
+    }
+  }
+
   Future<Response> overview(Request request) async {
     try {
       Online? rOnlinetime = await localGetOnlineTime('all', 'onlinetime+today', 1);
