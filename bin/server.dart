@@ -14,8 +14,6 @@ final List<EnvVar> _required = <EnvVar>[
   EnvVar.databaseUrl,
   EnvVar.twitchClientId,
   EnvVar.twitchClientSecret,
-  EnvVar.pathTibiaArchive,
-  EnvVar.pathTibiaArchiveApi,
   EnvVar.pathTibiaDataApi,
   EnvVar.pathTibiaDataApiSelfHosted,
 ];
@@ -24,9 +22,7 @@ late final IDatabaseClient _databaseClient;
 final IHttpClient _httpClient = MyDioClient();
 
 final IBazaarController _bazaarCtrl = BazaarController(_databaseClient);
-final IBooksController _booksCtrl = BooksController(_env, _httpClient);
 final ILiveStreamsController _liveStreamsCtrl = LiveStreamsController(_env, _databaseClient, _httpClient);
-final INPCsController _npcsCtrl = NPCsController(_env, _httpClient);
 final IOnlineController _onlineCtrl = OnlineController(_databaseClient);
 final SettingsController _settingsCtrl = SettingsController(_databaseClient);
 final UserController _userCtrl = UserController(_env, _databaseClient, _httpClient);
@@ -41,18 +37,17 @@ final CharacterController _characterCtrl = CharacterController(_env, _databaseCl
 // Configure routes.
 final Router _router = Router()
   ..get('/bazaar', _bazaarCtrl.get)
-  ..get('/books', _booksCtrl.getAll)
   ..get('/character/<name>', _characterCtrl.get)
   ..get('/highscores/<world>/<category>/<page>', _highscoresCtrl.get)
   ..get('/highscores/overview', _highscoresCtrl.overview)
+  ..get('/events/<world>/<type>/<page>', _highscoresCtrl.events)
   ..get('/livestreams', _liveStreamsCtrl.get)
-  ..get('/npcs', _npcsCtrl.getAll)
-  ..get('/npcs/<name>', _npcsCtrl.getTranscripts)
   ..get('/online/now', _onlineCtrl.getOnlineNow)
   ..get('/online/time/<date>', _onlineCtrl.getOnlineTime)
   ..get('/settings/<value>', _settingsCtrl.get)
   ..post('/user/signin', _userCtrl.signin)
   ..post('/user/signup', _userCtrl.signup)
+  ..post('/user/session/validate', _userCtrl.validateSession)
   ..post('/user/verify', _userCtrl.verify);
 
 Future<void> _loadEnv() async {
