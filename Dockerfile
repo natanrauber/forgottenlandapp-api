@@ -12,8 +12,6 @@ RUN dart pub get
 # Load env variables
 ARG databaseKey
 ARG databaseUrl
-ARG pathTibiaArchive
-ARG pathTibiaArchiveApi
 ARG pathTibiaDataApi
 ARG pathTibiaDataApiSelfHosted
 
@@ -21,8 +19,6 @@ ARG pathTibiaDataApiSelfHosted
 RUN dart compile exe \
     --define=databaseKey=${databaseKey} \
     --define=databaseUrl=${databaseUrl} \
-    --define=pathTibiaArchive=${pathTibiaArchive} \
-    --define=pathTibiaArchiveApi=${pathTibiaArchiveApi} \
     --define=pathTibiaDataApi=${pathTibiaDataApi} \
     --define=pathTibiaDataApiSelfHosted=${pathTibiaDataApiSelfHosted} \
     bin/server.dart \
