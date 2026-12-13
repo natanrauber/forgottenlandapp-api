@@ -167,16 +167,30 @@ class HighscoresController {
   Future<Response> events(Request request, String world, String type, String page) async {
     int pageAux = int.tryParse(page) ?? 1;
 
+    if (pageAux <= 0) return ApiResponse.error('Invalid page number');
+
     try {
       // `dynamic`: the postgrest builder type is not importable here without
       // adding a direct postgrest dependency (the DB client abstraction lives
       // in adapters); `dynamic` matches the existing `dynamic response` style
       // in this file, and `avoid_dynamic_calls` is disabled in analysis_options.
       dynamic query = databaseClient.from('character-events').select();
-      if (world != 'all') query = query.eq('world', world);
-      if (type != 'all') query = query.eq('type', type);
+      // Case-insensitive world match: stored worlds are proper case
+      // ('Antica') while clients have sent lowercase ('antica'), and an
+      // exact `eq` never matched (issue #14). Escape LIKE wildcards so a
+      // world name is matched literally.
+      if (world.toLowerCase() != 'all') {
+        final String pattern = world.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
+        query = query.ilike('world', pattern);
+      }
+      if (type.toLowerCase() != 'all') query = query.eq('type', type.toLowerCase());
+      // Newest day first; within a day, highest-level players first
+      // (level desc, then experience desc). `id` is the deterministic
+      // tiebreaker so pagination never shuffles equal rows.
       final List<dynamic> rows = await query
           .order('date', ascending: false)
+          .order('level', ascending: false)
+          .order('exp_after', ascending: false)
           .order('id', ascending: false)
           .range((pageAux - 1) * 50, pageAux * 50 - 1);
       if (rows.isEmpty) return ApiResponse.noContent();
