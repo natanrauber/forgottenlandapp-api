@@ -184,8 +184,13 @@ class HighscoresController {
         query = query.ilike('world', pattern);
       }
       if (type.toLowerCase() != 'all') query = query.eq('type', type.toLowerCase());
+      // Newest day first; within a day, highest-level players first
+      // (level desc, then experience desc). `id` is the deterministic
+      // tiebreaker so pagination never shuffles equal rows.
       final List<dynamic> rows = await query
           .order('date', ascending: false)
+          .order('level', ascending: false)
+          .order('exp_after', ascending: false)
           .order('id', ascending: false)
           .range((pageAux - 1) * 50, pageAux * 50 - 1);
       if (rows.isEmpty) return ApiResponse.noContent();
