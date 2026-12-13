@@ -185,11 +185,21 @@ class HighscoresController {
       }
       if (type.toLowerCase() != 'all') query = query.eq('type', type.toLowerCase());
       // Newest day first; within a day, highest experience first
-      // (pure exp_after desc, no level in the ordering). `id` is the
-      // deterministic tiebreaker so pagination never shuffles equal rows.
+      // (pure exp_after desc, no level in the ordering). On an exact
+      // date+exp_after tie, `type` descending puts a regression before
+      // its paired death (same character/date/exp_after), so the death
+      // renders below the level-down entry: alphabetically
+      // 'regression' > 'death' > 'advancement'. PostgREST order cannot
+      // express a CASE priority, and sorting in Dart would need fetching
+      // every matching row (past the server row cap) before paginating;
+      // this keeps pagination server-side, at the cost of an advancement
+      // sorting after a regression/death only when exp_after ties exactly
+      // across characters. `id` is the final deterministic tiebreaker so
+      // pagination never shuffles equal rows.
       final List<dynamic> rows = await query
           .order('date', ascending: false)
           .order('exp_after', ascending: false)
+          .order('type', ascending: false)
           .order('id', ascending: false)
           .range((pageAux - 1) * 50, pageAux * 50 - 1);
       if (rows.isEmpty) return ApiResponse.noContent();
