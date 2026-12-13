@@ -38,6 +38,12 @@ class CharacterController {
       if (response.statusCode != 200) {
         final MyHttpResponse fallback = await _getCharacter(pathTibiaData, name);
         if (fallback.statusCode == 200) response = fallback;
+        // An upstream 400/404 means the character does not exist; only
+        // gateway-style failures (502 etc.) are server errors.
+        if (response.statusCode != 200 &&
+            (response.statusCode == 400 || response.statusCode == 404 || fallback.statusCode == 400 || fallback.statusCode == 404)) {
+          return ApiResponse.notFound();
+        }
       }
       if (response.statusCode != 200) return ApiResponse.error('TibiaData character lookup failed: ${response.statusCode}');
       if (_notFound(name, response)) return ApiResponse.notFound();
