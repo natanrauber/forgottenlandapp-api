@@ -184,6 +184,15 @@ class HighscoresController {
         query = query.ilike('world', pattern);
       }
       if (type.toLowerCase() != 'all') query = query.eq('type', type.toLowerCase());
+      // Optional character search (?search=term): case-insensitive
+      // substring match, same semantics as the highscores/online
+      // client-side search. LIKE wildcards escaped so the term is
+      // matched literally.
+      final String search = (request.url.queryParameters['search'] ?? '').trim();
+      if (search.isNotEmpty) {
+        final String pattern = search.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
+        query = query.ilike('character', '%$pattern%');
+      }
       // Newest day first; within a day, highest experience first
       // (pure exp_after desc, no level in the ordering). On an exact
       // date+exp_after tie, `type` descending puts a regression before
