@@ -239,12 +239,15 @@ class HighscoresController {
       // every matching row (past the server row cap) before paginating;
       // this keeps pagination server-side, at the cost of an advancement
       // sorting after a regression/death only when exp_after ties exactly
-      // across characters. `id` is the final deterministic tiebreaker so
+      // across characters. Expanded deaths then order by real
+      // `death_time` desc (most recent first, below the regression);
+      // `id` is the final deterministic tiebreaker so
       // pagination never shuffles equal rows.
       final List<dynamic> rows = await query
           .order('date', ascending: false)
           .order('exp_after', ascending: false)
           .order('type', ascending: false)
+          .order('death_time', ascending: false)
           .order('id', ascending: false)
           .range((pageAux - 1) * 50, pageAux * 50 - 1);
       if (rows.isEmpty) return ApiResponse.noContent();
@@ -266,6 +269,7 @@ class HighscoresController {
         .order('date', ascending: false)
         .order('exp_after', ascending: false)
         .order('type', ascending: false)
+        .order('death_time', ascending: false)
         .order('id', ascending: false)
         .range(0, 4);
     return rows.whereType<Map<String, dynamic>>().toList();
