@@ -13,6 +13,7 @@ typedef OE = OnlineEntry;
 class CharacterController {
   CharacterController(this.env, this.databaseClient, this.httpClient, this.highscoresCtrl) {
     pathTibiaData = env[EnvVar.pathTibiaDataApi];
+    pathTibiaDataSelfHosted = env[EnvVar.pathTibiaDataApiSelfHosted];
   }
 
   final Env env;
@@ -21,14 +22,30 @@ class CharacterController {
   final HighscoresController highscoresCtrl;
 
   String? pathTibiaData;
+  String? pathTibiaDataSelfHosted;
 
   Future<Response> get(Request request) async {
     String? name = request.params['name']?.toLowerCase().replaceAll('%20', ' ');
     if (name == null) return ApiResponse.error('Missing param "name"');
 
     try {
-      final MyHttpResponse response = await httpClient.get('$pathTibiaData/character/${name.replaceAll(' ', '%20')}');
-      if (response.statusCode == 502) return ApiResponse.notFound();
+      // Public TibiaData's /character endpoint returns 502 while other
+      // endpoints work, which broke search on every client branch (they
+      // share this API). Prefer the self-hosted instance (same v4 shape,
+      // already used for highscores), fall back to public, and only
+      // report Not Found when an upstream actually answered.
+      MyHttpResponse response = await _getCharacter(pathTibiaDataSelfHosted, name);
+      if (response.statusCode != 200) {
+        final MyHttpResponse fallback = await _getCharacter(pathTibiaData, name);
+        if (fallback.statusCode == 200) response = fallback;
+        // An upstream 400/404 means the character does not exist; only
+        // gateway-style failures (502 etc.) are server errors.
+        if (response.statusCode != 200 &&
+            (response.statusCode == 400 || response.statusCode == 404 || fallback.statusCode == 400 || fallback.statusCode == 404)) {
+          return ApiResponse.notFound();
+        }
+      }
+      if (response.statusCode != 200) return ApiResponse.error('TibiaData character lookup failed: ${response.statusCode}');
       if (_notFound(name, response)) return ApiResponse.notFound();
       if (_notOnRookgaard(response)) return ApiResponse.notAcceptable();
       await _getExpGain(name, response);
@@ -40,11 +57,16 @@ class CharacterController {
     }
   }
 
+  Future<MyHttpResponse> _getCharacter(String? base, String name) =>
+      httpClient.get('$base/character/${name.replaceAll(' ', '%20')}');
+
+  dynamic _characterInfo(MyHttpResponse response) => response.dataAsMap['character']?['character'];
+
   bool _notFound(String name, MyHttpResponse response) =>
-      response.dataAsMap['character']['character']['name']?.toString().toLowerCase() != name;
+      _characterInfo(response)?['name']?.toString().toLowerCase() != name;
 
   bool _notOnRookgaard(MyHttpResponse response) =>
-      response.dataAsMap['character']['character']['residence']?.toString().toLowerCase() != 'rookgaard';
+      _characterInfo(response)?['residence']?.toString().toLowerCase() != 'rookgaard';
 
   Future<void> _getExpGain(String name, MyHttpResponse res) async {
     res.dataAsMap['character']['experiencegained'] = <String, dynamic>{};
