@@ -1,6 +1,6 @@
 name: forgottenlandapp_api
 description: Forgotten Land App API
-version: 25.10.1+1
+version: 25.10.1+2
 publish_to: none
 
 environment:
