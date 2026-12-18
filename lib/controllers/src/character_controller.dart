@@ -60,13 +60,23 @@ class CharacterController {
   Future<MyHttpResponse> _getCharacter(String? base, String name) =>
       httpClient.get('$base/character/${name.replaceAll(' ', '%20')}');
 
-  dynamic _characterInfo(MyHttpResponse response) => response.dataAsMap['character']?['character'];
+  // The upstream payload has no `character` entry (or no nested
+  // `character` object) for a nonexistent character, so guard each level
+  // instead of indexing into null, which threw and surfaced as a 500
+  // instead of the intended 404.
+  Map<dynamic, dynamic>? _characterData(MyHttpResponse response) {
+    final dynamic character = response.dataAsMap['character'];
+    if (character is! Map<dynamic, dynamic>) return null;
+    final dynamic characterData = character['character'];
+    if (characterData is! Map<dynamic, dynamic>) return null;
+    return characterData;
+  }
 
   bool _notFound(String name, MyHttpResponse response) =>
-      _characterInfo(response)?['name']?.toString().toLowerCase() != name;
+      _characterData(response)?['name']?.toString().toLowerCase() != name;
 
   bool _notOnRookgaard(MyHttpResponse response) =>
-      _characterInfo(response)?['residence']?.toString().toLowerCase() != 'rookgaard';
+      _characterData(response)?['residence']?.toString().toLowerCase() != 'rookgaard';
 
   Future<void> _getExpGain(String name, MyHttpResponse res) async {
     res.dataAsMap['character']['experiencegained'] = <String, dynamic>{};
