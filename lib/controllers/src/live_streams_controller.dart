@@ -8,8 +8,9 @@ abstract class ILiveStreamsController {
 }
 
 class LiveStreamsController implements ILiveStreamsController {
-  LiveStreamsController(this.databaseClient, this.httpClient);
+  LiveStreamsController(this.env, this.databaseClient, this.httpClient);
 
+  final Env env;
   final IDatabaseClient databaseClient;
   final IHttpClient httpClient;
 
@@ -24,8 +25,8 @@ class LiveStreamsController implements ILiveStreamsController {
       tokenResponse ??= await httpClient.post(
         'https://id.twitch.tv/oauth2/token',
         <String, dynamic>{
-          'client_id': 'ne337fiw9eq9dl3oaq0h95m49iuaa3',
-          'client_secret': 'szxzatc7l36syf2l1b4yvqaw7vn0a3',
+          'client_id': env[EnvVar.twitchClientId]!,
+          'client_secret': env[EnvVar.twitchClientSecret]!,
           'grant_type': 'client_credentials',
         },
       );
@@ -33,7 +34,7 @@ class LiveStreamsController implements ILiveStreamsController {
         'https://api.twitch.tv/helix/games?name=Tibia',
         headers: <String, dynamic>{
           'Authorization': 'Bearer ${tokenResponse.dataAsMap['access_token']}',
-          'Client-Id': 'ne337fiw9eq9dl3oaq0h95m49iuaa3',
+          'Client-Id': env[EnvVar.twitchClientId]!,
         },
       );
 
@@ -48,7 +49,7 @@ class LiveStreamsController implements ILiveStreamsController {
           url,
           headers: <String, dynamic>{
             'Authorization': 'Bearer ${tokenResponse.dataAsMap['access_token']}',
-            'Client-Id': 'ne337fiw9eq9dl3oaq0h95m49iuaa3',
+            'Client-Id': env[EnvVar.twitchClientId]!,
           },
         );
         for (dynamic e in streamsResponse.dataAsMap['data'] as List<dynamic>) {
