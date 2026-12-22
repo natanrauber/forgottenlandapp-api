@@ -158,7 +158,7 @@ class HighscoresController {
   }
 
   Future<Response> getRookmaster(String world, int? page) async {
-    if (page != null && page < 0)
+    if (page != null && page <= 0)
       return ApiResponse.error('Invalid page number');
 
     try {
