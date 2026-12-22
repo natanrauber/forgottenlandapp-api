@@ -20,6 +20,7 @@ late final IDatabaseClient _databaseClient;
 final IHttpClient _httpClient = MyDioClient();
 
 final IBazaarController _bazaarCtrl = BazaarController(_databaseClient);
+final ICalendarController _calendarCtrl = CalendarController(_databaseClient);
 final ILiveStreamsController _liveStreamsCtrl = LiveStreamsController(_databaseClient, _httpClient);
 final IOnlineController _onlineCtrl = OnlineController(_databaseClient);
 final SettingsController _settingsCtrl = SettingsController(_databaseClient);
@@ -35,6 +36,7 @@ final CharacterController _characterCtrl = CharacterController(_env, _databaseCl
 // Configure routes.
 final Router _router = Router()
   ..get('/bazaar', _bazaarCtrl.get)
+  ..get('/calendar', _calendarCtrl.get)
   ..get('/character/<name>', _characterCtrl.get)
   ..get('/highscores/<world>/<category>/<page>', _highscoresCtrl.get)
   ..get('/highscores/overview', _highscoresCtrl.overview)
