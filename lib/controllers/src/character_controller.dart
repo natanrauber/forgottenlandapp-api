@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:forgottenlandapp_adapters/adapters.dart';
 import 'package:forgottenlandapp_models/models.dart';
 import 'package:forgottenlandapp_utils/utils.dart';
@@ -34,31 +36,63 @@ class CharacterController {
       // share this API). Prefer the self-hosted instance (same v4 shape,
       // already used for highscores), fall back to public, and only
       // report Not Found when an upstream actually answered.
-      MyHttpResponse response = await _getCharacter(pathTibiaDataSelfHosted, name);
-      if (response.statusCode != 200) {
-        final MyHttpResponse fallback = await _getCharacter(pathTibiaData, name);
-        if (fallback.statusCode == 200) response = fallback;
+      // Bound the whole fallback chain well inside the client's 10s
+      // receive timeout (adapters MyDioClient): sequentially awaiting
+      // two upstreams that can each take ~10s meant a successful public
+      // fallback often arrived after the client had already given up.
+      // The self-hosted instance gets a short first slice; the public
+      // fallback gets whatever is left of the budget. Timeouts count
+      // as gateway failures (null), never as Not Found.
+      final Stopwatch budget = Stopwatch()..start();
+      MyHttpResponse? response = await _getCharacter(pathTibiaDataSelfHosted, name, _selfHostedSlice);
+      if (response?.statusCode != 200) {
+        final Duration remaining = _lookupBudget - budget.elapsed;
+        final MyHttpResponse? fallback =
+            remaining > Duration.zero ? await _getCharacter(pathTibiaData, name, remaining) : null;
+        if (fallback?.statusCode == 200) response = fallback;
         // An upstream 400/404 means the character does not exist; only
         // gateway-style failures (502 etc.) are server errors.
-        if (response.statusCode != 200 &&
-            (response.statusCode == 400 || response.statusCode == 404 || fallback.statusCode == 400 || fallback.statusCode == 404)) {
+        if (response?.statusCode != 200 &&
+            (response?.statusCode == 400 ||
+                response?.statusCode == 404 ||
+                fallback?.statusCode == 400 ||
+                fallback?.statusCode == 404)) {
           return ApiResponse.notFound();
         }
+        response ??= fallback;
       }
-      if (response.statusCode != 200) return ApiResponse.error('TibiaData character lookup failed: ${response.statusCode}');
-      if (_notFound(name, response)) return ApiResponse.notFound();
-      if (_notOnRookgaard(response)) return ApiResponse.notAcceptable();
-      await _getExpGain(name, response);
-      await _getOnlineTime(name, response);
-      await _getRookmaster(name, response);
-      return ApiResponse.success(data: response.dataAsMap['character']);
+      if (response?.statusCode != 200) {
+        return ApiResponse.error('TibiaData character lookup failed: ${response?.statusCode ?? 'timeout'}');
+      }
+      final MyHttpResponse character = response!;
+      if (_notFound(name, character)) return ApiResponse.notFound();
+      if (_notOnRookgaard(character)) return ApiResponse.notAcceptable();
+      await _getExpGain(name, character);
+      await _getOnlineTime(name, character);
+      await _getRookmaster(name, character);
+      return ApiResponse.success(data: character.dataAsMap['character']);
     } catch (e) {
       return handleError(e);
     }
   }
 
-  Future<MyHttpResponse> _getCharacter(String? base, String name) =>
-      httpClient.get('$base/character/${name.replaceAll(' ', '%20')}');
+  // Total budget for the self-hosted + public lookup chain, and the
+  // first slice given to the self-hosted instance before falling back.
+  // Leaves headroom inside the client's 10s receive timeout for the
+  // exp-gain/online-time/rookmaster lookups that follow.
+  static const Duration _lookupBudget = Duration(seconds: 8);
+  static const Duration _selfHostedSlice = Duration(seconds: 4);
+
+  /// Null on timeout: the underlying request is abandoned (the HTTP
+  /// client has no per-request timeout/cancel), but the caller stops
+  /// waiting so the fallback still fits the client's receive timeout.
+  Future<MyHttpResponse?> _getCharacter(String? base, String name, Duration timeout) async {
+    try {
+      return await httpClient.get('$base/character/${name.replaceAll(' ', '%20')}').timeout(timeout);
+    } on TimeoutException {
+      return null;
+    }
+  }
 
   dynamic _characterInfo(MyHttpResponse response) => response.dataAsMap['character']?['character'];
 
