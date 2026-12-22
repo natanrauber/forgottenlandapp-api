@@ -66,12 +66,27 @@ class UserController {
       final String encodedName = name.toString().replaceAll(' ', '%20');
       MyHttpResponse r = await httpClient.get('${env[EnvVar.pathTibiaDataApiSelfHosted]}/character/$encodedName');
       if (!r.success) {
-        r = await httpClient.get('${env[EnvVar.pathTibiaDataApi]}/character/$encodedName');
+        final MyHttpResponse fallback =
+            await httpClient.get('${env[EnvVar.pathTibiaDataApi]}/character/$encodedName');
+        if (fallback.success) r = fallback;
+        // Same mapping as character search (PR #22): an upstream 400/404
+        // means the character does not exist, so verify answers 404;
+        // only gateway-style failures (502 etc.) are server errors.
+        if (!r.success &&
+            (r.statusCode == 400 ||
+                r.statusCode == 404 ||
+                fallback.statusCode == 400 ||
+                fallback.statusCode == 404)) {
+          return ApiResponse.notFound();
+        }
       }
       if (!r.success) return ApiResponse.error('TibiaData character lookup failed: ${r.statusCode}');
 
-      print(JsonEncoder.withIndent(' ').convert(r.dataAsMap));
-      final dynamic comment = r.dataAsMap['character']['character']['comment'];
+      // A 200 without a character payload is still a nonexistent
+      // character (404), not a crash on the comment lookup (500).
+      final dynamic character = r.dataAsMap['character']?['character'];
+      if (character is! Map) return ApiResponse.notFound();
+      final dynamic comment = character['comment'];
 
       List<dynamic> response = await databaseClient.from('account').select().eq('name', name);
       if (response.isEmpty) return ApiResponse.notFound();
