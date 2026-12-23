@@ -61,8 +61,14 @@ class UserController {
       dynamic requestData = jsonDecode(await request.readAsString());
       dynamic name = requestData['name'];
 
-      MyHttpResponse r = await httpClient.get('${env[EnvVar.pathTibiaDataApi]}/character/$name');
-      if (!r.success) return ApiResponse.notFound();
+      // Same upstream issue as character search: public TibiaData
+      // /character returns 502. Prefer self-hosted, fall back to public.
+      final String encodedName = name.toString().replaceAll(' ', '%20');
+      MyHttpResponse r = await httpClient.get('${env[EnvVar.pathTibiaDataApiSelfHosted]}/character/$encodedName');
+      if (!r.success) {
+        r = await httpClient.get('${env[EnvVar.pathTibiaDataApi]}/character/$encodedName');
+      }
+      if (!r.success) return ApiResponse.error('TibiaData character lookup failed: ${r.statusCode}');
 
       print(JsonEncoder.withIndent(' ').convert(r.dataAsMap));
       final dynamic comment = r.dataAsMap['character']['character']['comment'];

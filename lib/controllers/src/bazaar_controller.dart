@@ -1,8 +1,6 @@
 import 'package:forgottenlandapp_adapters/adapters.dart';
-import 'package:forgottenlandapp_models/models.dart';
 import 'package:forgottenlandapp_utils/utils.dart';
 import 'package:shelf/shelf.dart';
-import 'package:universal_html/controller.dart';
 
 abstract class IBazaarController {
   Future<Response> get(Request request);
@@ -16,29 +14,16 @@ class BazaarController implements IBazaarController {
   @override
   Future<Response> get(Request request) async {
     try {
-      int page = 1;
-      Bazaar bazaar = Bazaar();
-      List<dynamic> auctions = <dynamic>[];
-      List<dynamic> auxList = <dynamic>[];
-
-      final WindowController controller = WindowController();
-
-      do {
-        auxList.clear();
-        await controller.openHttp(
-          method: 'GET',
-          uri: Uri.parse(
-            'https://www.tibia.com/charactertrade/?subtopic=currentcharactertrades&filter_profession=1&currentpage=$page',
-          ),
-        );
-        auxList.addAll(controller.window.document.querySelectorAll('div.Auction').toList());
-        auctions.addAll(auxList.toList());
-        page++;
-      } while (auctions.length % 25 == 0 && auxList.isNotEmpty);
-
-      bazaar = Bazaar.fromListDivElement(auctions);
-
-      return ApiResponse.success(data: bazaar.toJson());
+      // Served from the daily ETL cache (table `bazaar`, one row).
+      // Never scrape Tibia.com per request: it intermittently serves a
+      // security block to this host. A stale row (data.updated_at)
+      // beats an error, so age is reported, not enforced.
+      dynamic response =
+          await databaseClient.from('bazaar').select().maybeSingle();
+      if (response == null) return ApiResponse.noContent();
+      return ApiResponse.success(
+        data: response['data'] as Map<String, dynamic>,
+      );
     } catch (e) {
       return ApiResponse.error(e);
     }
