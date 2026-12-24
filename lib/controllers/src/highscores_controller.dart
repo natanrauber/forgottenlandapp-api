@@ -103,8 +103,18 @@ class HighscoresController {
       String world, String category, int? page) async {
     String table = tableFromCategory[category]!;
     Map<String, Object> query = queryFromCategory[category]!;
-    dynamic response =
-        await databaseClient.from(table).select().match(query).maybeSingle();
+    // Blob cache: character lookup alone re-reads this blob once per
+    // timeframe; the query values are in the key so a day rollover
+    // never serves yesterday's "today" blob.
+    dynamic response = await BlobCache.shared.get(
+      'expgain:$category:${query.values.join('/')}',
+      category.endsWith('+today') ? BlobCache.ttlToday : BlobCache.ttlDaily,
+      () => databaseClient
+          .from(table)
+          .select('data,timestamp')
+          .match(query)
+          .maybeSingle(),
+    );
     if (response is! Map<String, dynamic>) return null;
     if (response['data'] is! Map<String, dynamic>) return null;
 
@@ -141,8 +151,12 @@ class HighscoresController {
       String world, String category, int? page) async {
     String? table = tableFromCategory[category]!;
     Map<String, Object> query = queryFromCategory[category]!;
-    dynamic response =
-        await databaseClient.from(table).select().match(query).maybeSingle();
+    dynamic response = await BlobCache.shared.get(
+      'onlinetime:$category:${query.values.join('/')}',
+      category.endsWith('+today') ? BlobCache.ttlToday : BlobCache.ttlDaily,
+      () =>
+          databaseClient.from(table).select('data').match(query).maybeSingle(),
+    );
     if (response is! Map<String, dynamic>) return null;
     if (response['data'] is! Map<String, dynamic>) return null;
 
@@ -171,12 +185,16 @@ class HighscoresController {
   }
 
   Future<Record?> localGetRookmaster(String world, int? page) async {
-    dynamic response = await databaseClient
-        .from('rook-master')
-        .select()
-        .order('date')
-        .limit(1)
-        .maybeSingle();
+    dynamic response = await BlobCache.shared.get(
+      'rookmaster',
+      BlobCache.ttlDaily,
+      () => databaseClient
+          .from('rook-master')
+          .select('data,timestamp')
+          .order('date')
+          .limit(1)
+          .maybeSingle(),
+    );
     if (response == null) return null;
 
     Record record = Record.fromJson(response['data'] as Map<String, dynamic>);
@@ -243,13 +261,21 @@ class HighscoresController {
       // `death_time` desc (most recent first, below the regression);
       // `id` is the final deterministic tiebreaker so
       // pagination never shuffles equal rows.
-      final List<dynamic> rows = await query
-          .order('date', ascending: false)
-          .order('exp_after', ascending: false)
-          .order('type', ascending: false)
-          .order('death_time', ascending: false)
-          .order('id', ascending: false)
-          .range((pageAux - 1) * 50, pageAux * 50 - 1);
+      // Rows are returned to the client as-is, so no select pruning;
+      // the page is cached whole instead (events finalize daily,
+      // today's rows are provisional through the day).
+      final List<dynamic> rows = await BlobCache.shared.get(
+        'events:${world.toLowerCase()}:${type.toLowerCase()}:$pageAux:'
+            '${search.toLowerCase()}',
+        BlobCache.ttlToday,
+        () => query
+            .order('date', ascending: false)
+            .order('exp_after', ascending: false)
+            .order('type', ascending: false)
+            .order('death_time', ascending: false)
+            .order('id', ascending: false)
+            .range((pageAux - 1) * 50, pageAux * 50 - 1),
+      ) as List<dynamic>;
       if (rows.isEmpty) return ApiResponse.noContent();
       return ApiResponse.success(data: rows);
     } catch (e) {
