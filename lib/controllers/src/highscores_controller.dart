@@ -275,10 +275,13 @@ class HighscoresController {
     return rows.whereType<Map<String, dynamic>>().toList();
   }
 
-  Future<T?> _safe<T>(Future<T?> future) async {
+  Future<T?> _safe<T>(
+      String name, Future<T?> future, List<String> failures) async {
     try {
       return await future;
-    } catch (_) {
+    } catch (e) {
+      failures.add(name);
+      customPrint('Overview source failed: $name: $e', color: PrintColor.red);
       return null;
     }
   }
@@ -296,15 +299,42 @@ class HighscoresController {
       // isolated so one failing source no longer kills the whole overview.
       // Latest events top 5 ride along so home needs no separate
       // /events request; the full list loads only on the Events page.
+      final List<String> failures = <String>[];
       final List<dynamic> results =
           await Future.wait<dynamic>(<Future<dynamic>>[
-        _safe<Online>(localGetOnlineTime('all', 'onlinetime+today', 1)),
-        _safe<Record>(localGetExpGain('all', 'experiencegained+today', 1)),
-        _safe<Record>(localGetRookmaster('all', 1)),
-        _safe<Record>(_getFromTibiaData('all', 'experience', 1)),
-        _safe<Online>(onlineCtrl.onlineNow()),
-        _safe<List<Map<String, dynamic>>>(_latestEvents()),
+        _safe<Online>('onlinetime',
+            localGetOnlineTime('all', 'onlinetime+today', 1), failures),
+        _safe<Record>('experiencegained',
+            localGetExpGain('all', 'experiencegained+today', 1), failures),
+        _safe<Record>('rookmaster', localGetRookmaster('all', 1), failures),
+        _safe<Record>(
+            'experience', _getFromTibiaData('all', 'experience', 1), failures),
+        _safe<Online>('online', onlineCtrl.onlineNow(), failures),
+        _safe<List<Map<String, dynamic>>>('events', _latestEvents(), failures),
       ]);
+      // Every source except TibiaData experience reads Supabase. If all
+      // of them threw, this is an outage, not a partial overview: fail
+      // loudly (existing ApiResponse.error convention) instead of
+      // returning a 200 with only experience. Sources that legitimately
+      // return null/empty do not count as failures.
+      const List<String> supabaseSources = <String>[
+        'onlinetime',
+        'experiencegained',
+        'rookmaster',
+        'online',
+        'events',
+      ];
+      if (supabaseSources.every(failures.contains)) {
+        return ApiResponse.error(
+            'Overview unavailable: all Supabase sources failed '
+            '(${failures.join(', ')})');
+      }
+      if (failures.isNotEmpty) {
+        customPrint(
+            'Overview partial: ${failures.length}/6 sources failed: '
+            '${failures.join(', ')}',
+            color: PrintColor.red);
+      }
       Online? rOnlinetime = results[0] as Online?;
       Record? rExpgain = results[1] as Record?;
       Record? rRookmaster = results[2] as Record?;
@@ -355,9 +385,14 @@ class HighscoresController {
         events: rEvents,
         timestamp: DT.tibia.timeStamp(),
       );
-      _overviewCache = overview.toJson();
-      _overviewCacheAt = now;
-      return ApiResponse.success(data: _overviewCache);
+      final Map<String, dynamic> data = overview.toJson();
+      // Never cache a partial overview: the next request should retry
+      // the failed sources instead of serving the gap for 60s.
+      if (failures.isEmpty) {
+        _overviewCache = data;
+        _overviewCacheAt = now;
+      }
+      return ApiResponse.success(data: data);
     } catch (e) {
       return handleError(e);
     }
