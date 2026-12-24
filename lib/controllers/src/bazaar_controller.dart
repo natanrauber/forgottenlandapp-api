@@ -2,6 +2,8 @@ import 'package:forgottenlandapp_adapters/adapters.dart';
 import 'package:forgottenlandapp_utils/utils.dart';
 import 'package:shelf/shelf.dart';
 
+import '../../utils/utils.dart';
+
 abstract class IBazaarController {
   Future<Response> get(Request request);
 }
@@ -18,8 +20,11 @@ class BazaarController implements IBazaarController {
       // Never scrape Tibia.com per request: it intermittently serves a
       // security block to this host. A stale row (data.updated_at)
       // beats an error, so age is reported, not enforced.
-      dynamic response =
-          await databaseClient.from('bazaar').select().maybeSingle();
+      dynamic response = await BlobCache.shared.get(
+        'bazaar',
+        BlobCache.ttlDaily,
+        () => databaseClient.from('bazaar').select('data').maybeSingle(),
+      );
       if (response == null) return ApiResponse.noContent();
       return ApiResponse.success(
         data: response['data'] as Map<String, dynamic>,

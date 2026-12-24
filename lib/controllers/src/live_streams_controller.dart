@@ -3,6 +3,8 @@ import 'package:forgottenlandapp_models/models.dart';
 import 'package:forgottenlandapp_utils/utils.dart';
 import 'package:shelf/shelf.dart';
 
+import '../../utils/utils.dart';
+
 abstract class ILiveStreamsController {
   Future<Response> get(Request request);
 }
@@ -19,7 +21,11 @@ class LiveStreamsController implements ILiveStreamsController {
     if (attempt > 3) return ApiResponse.success();
 
     try {
-      dynamic verifiedStreams = await databaseClient.from('verified-livestreams').select();
+      dynamic verifiedStreams = await BlobCache.shared.get(
+        'verified-livestreams',
+        BlobCache.ttlVerifiedStreams,
+        () => databaseClient.from('verified-livestreams').select('name'),
+      );
 
       tokenResponse ??= await httpClient.post(
         'https://id.twitch.tv/oauth2/token',
